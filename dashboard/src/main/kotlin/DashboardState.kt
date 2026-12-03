@@ -100,7 +100,7 @@ class DashboardState(
         engineLock.withLock {
             if (engine != null) return@withLock
             _serverStatus.value = ServerStatus.Starting(port)
-            val candidate = createHttpEngine(handle.server, port)
+            val candidate = createHttpEngine(handle.server, handle.bridge, port)
             try {
                 // Blocking, on purpose: unlike `startSuspend` it cannot be interrupted between the
                 // bind and the return, which would leave a live engine nobody holds.

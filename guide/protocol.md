@@ -1,5 +1,26 @@
 # Protocol features
 
+## Protocol revisions
+
+The server speaks **MCP 2026-07-28** and **2025-11-25** (and the earlier revisions the Kotlin SDK
+accepts) at the same time: on the one `/mcp` endpoint over HTTP, and on the one stream over stdio. A
+client that sends `initialize` gets the 2025-11-25 session it always got. A 2026-07-28 client (one that
+sends `server/discover`, or puts the revision in a request's `_meta` or `MCP-Protocol-Version` header)
+is answered statelessly, request by request. Nothing to configure: the client picks.
+
+2026-07-28 is served by [kt-mcpx](https://github.com/aoreshkov/kt-mcpx), a bridge in front of the
+Kotlin SDK, until the SDK serves both revisions itself. Every tool, resource, template, prompt and
+completion is the same in both, and so are their results. What differs:
+
+- **Caching hints.** Each 2026-07-28 list result says how long it may be reused: an hour for the
+  tools, prompts and templates, fixed when the server starts, and zero for `resources/list` and
+  `resources/read`, which change with every fetch. A client that wants to hear about new libraries
+  at once opens `subscriptions/listen`, which carries `notifications/resources/list_changed`.
+- **Logs.** 2026-07-28 clients get no forwarded log messages, even with `--forward-logs-to-client`.
+  stderr is the log channel for both revisions.
+- **Questions.** The version picker (below) reaches a 2026-07-28 client through `input_required` and a
+  retry of the same call, rather than as a request from the server.
+
 ## Tool metadata
 
 Every tool ships the metadata the MCP spec encourages clients to use: a display `title`,
@@ -43,10 +64,16 @@ Under `--tasks`, a task-augmented `fetch_library` parks in the **`input_required
 question is outstanding and returns to `working` once answered; the `elicitation/create` carries the
 `io.modelcontextprotocol/related-task` `_meta` tying it to the task.
 
+A **2026-07-28** client gets the same form, the same answers and the same fallbacks, as one round of
+`input_required`: the call ends with the question, and the client calls again carrying its answer
+and the `requestState` it was given. The answer is checked against the offered list on that retry too.
+
 ## Tasks
 
 Pass **`--tasks`** to accept task-augmented `tools/call` for `fetch_library` (SEP-1686) and answer
-`tasks/get` / `tasks/result` / `tasks/list` / `tasks/cancel`. Works on both transports.
+`tasks/get` / `tasks/result` / `tasks/list` / `tasks/cancel`. Works on both transports. This section
+is about 2025-11-25 clients; 2026-07-28 ones get the Tasks extension
+([below](#tasks-for-2026-07-28-clients)).
 
 Task records are **persisted** under `<cache-dir>/tasks`, so a completed task and its result are
 still retrievable after the server restarts. A task that was still running when the server stopped
@@ -64,6 +91,21 @@ server that has stopped, never those of one still running.
 > being loopback-first with no auth — and task IDs are 122-bit `SecureRandom` UUIDs accordingly.
 > `tasks/list` never returns recovered tasks, only the calling session's own. If you expose this
 > server beyond loopback, put authentication in front of it.
+
+### Tasks for 2026-07-28 clients
+
+With `--tasks`, `server/discover` also advertises the **`io.modelcontextprotocol/tasks` extension**.
+For a client that declares it on the call, a `fetch_library` that is still running after 250 ms
+answers with a task instead of a result: poll it with `tasks/get` (every second is plenty), answer
+its version question with `tasks/update`, stop it with `tasks/cancel`, or name it in a
+`subscriptions/listen` stream to be told when it changes. A fetch from the cache finishes well inside
+the 250 ms and answers as usual. A client that doesn't declare the extension always gets a plain
+result. While a task runs, its `statusMessage` carries the fetch's progress.
+
+These tasks are **not** the legacy ones above. They live in memory for up to an hour, so a restart
+loses them; call `fetch_library` again, which picks up anything already cached. They belong to no
+session, so the task ID alone reads, answers or cancels one. The same warning applies: don't expose
+the server beyond loopback without authentication in front of it.
 
 ## Concurrency
 

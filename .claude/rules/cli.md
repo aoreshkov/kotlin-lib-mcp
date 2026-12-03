@@ -20,7 +20,8 @@ installed clients, and so is renaming an option outright: keep the old spelling 
 `formerNames`, which the parser still accepts with a warning, and retire an option with
 `deprecated = "…"` rather than deleting it. Both warnings go to stderr, so they are safe on stdio,
 but they print on every launch that uses the option — so don't deprecate one the server still needs
-(`--forward-logs-to-client` and `--tasks` wait on the SDK's 2026-07-28 work; see the `mcp-sdk-bump` skill). Check edits
+(`--forward-logs-to-client` serves legacy clients, and `--tasks` governs both protocol eras; see the
+`mcp-sdk-bump` skill). Check edits
 with `mcp-publisher validate server.json`.
 
 **No option declares `env` or `config`.** cli-kit counts a value from an environment variable or a

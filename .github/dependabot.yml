@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: weekly
     groups:
+      # Each kt-mcpx minor is built against exactly one MCP Kotlin SDK minor, so a PR must never
+      # move one without the other. Listed first: Dependabot puts a dependency in the first group
+      # that matches, and minor-and-patch below would otherwise split them.
+      mcp-sdk-and-kt-mcpx:
+        patterns: ["io.modelcontextprotocol:*", "app.oreshkov.ktmcpx:*"]
       # Kotlin and the Analysis API artifacts are version-locked and must move together;
       # grouping keeps them (and other minor/patch bumps) in one reviewable PR.
       minor-and-patch:
@@ -43,7 +48,7 @@ updates:
         patterns: ["*"]
 
   # The MCP conformance suite CI runs (.github/conformance). A bump can add scenarios, so its PR
-  # is where new failures get triaged into baseline.yml or fixed.
+  # is where new failures get triaged into baseline-<revision>.yml or fixed.
   - package-ecosystem: npm
     directory: /.github/conformance
     schedule:

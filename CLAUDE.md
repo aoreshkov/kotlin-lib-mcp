@@ -12,8 +12,8 @@ Desktop dashboard runs the same server in-process for control, logs, and cache b
   (Maven fetcher, zip extractor, Analysis API analyzer, on-disk cache) in `jvmMain`. No MCP, no UI.
 - `server/` — **JVM app**: registers MCP tools and runs the transports. Runnable headless.
 - `dashboard/` — **Compose Desktop** control panel (optional). Embeds `server`, and takes its HTTP
-  engine from `createHttpEngine` (`transport/HttpTransport.kt`) so `mcpStreamableHttp` is wired in
-  exactly one file. Keep it that way, or the SDK's 0.20.0 Ktor split breaks a file the
+  engine from `createHttpEngine` (`transport/HttpTransport.kt`) so `mcpStreamableHttp` and kt-mcpx's
+  `dualEra` beside it are wired in exactly one file. Keep it that way, or the SDK's 0.20.0 Ktor split breaks a file the
   `/mcp-sdk-bump` map misses.
 - `tools/` — **asset generator**, never shipped, but its output is. The glyph geometry in
   `GenerateIcons.kt` is product source: edit it, never the PNGs or `assets/icon.svg`, then run
@@ -80,16 +80,22 @@ changes are also checked by CI's `conformance` job — the official MCP conforma
   (`Logging.kt`) is opt-in behind `--forward-logs-to-client`, stdio only: on HTTP it would broadcast
   every session's logs to all.
 - **Elicitation** has no flag: it is gated on the client advertising the capability.
-- **`--tasks`** (SEP-1686, both transports) and **`--otel`** (OTLP/HTTP traces) are opt-in; off means
-  inert.
+- **`--tasks`** (SEP-1686 for legacy clients, the Tasks extension for 2026-07-28 ones, both transports)
+  and **`--otel`** (OTLP/HTTP traces) are opt-in; off means inert.
 
-## The 2026-07-28 horizon
+## Two protocol eras
 
-We target **2025-11-25**, because that is what the Kotlin SDK declares
-(`LATEST_PROTOCOL_VERSION`). **Do not adopt 2026-07-28 ahead of the SDK**: that would mean inventing
-wire surface. `/mcp-sdk-bump` has the milestone map. Three decisions are load-bearing for that
-migration, so keep them:
+We serve **2026-07-28 through kt-mcpx**, a conformance-tested bridge in front of the SDK, and
+**2025-11-25 and earlier through the SDK itself**, on one endpoint per transport. **No 2026-07-28
+surface is hand-written in this repo**: if the bridge lacks something, it goes into kt-mcpx, not here.
+kt-mcpx is wired in only `modernBridge` (`McpServerFactory.kt`), the two transport files and the
+build, so retiring it touches nothing else. Retire it once the SDK serves both eras next to
+`mcpStreamableHttp`, with MRTR and the Tasks extension; `/mcp-sdk-bump` has the milestone map, and
+each kt-mcpx minor pins one SDK minor, so the SDK bump waits for the matching kt-mcpx. Three decisions
+stay load-bearing:
 
-- `elicitation/VersionElicitation.kt` stays one file.
-- `--tasks` stays opt-in.
-- `logging` stays behind `--forward-logs-to-client`, and stderr stays primary.
+- `elicitation/VersionElicitation.kt` stays one file. MRTR is transparent to it.
+- `--tasks` stays opt-in, and governs both eras: legacy tasks (`TaskStore`) and the bridge's
+  2026-07-28 Tasks extension.
+- `logging` stays behind `--forward-logs-to-client`, and stderr stays primary. 2026-07-28 clients
+  never get forwarded logs.

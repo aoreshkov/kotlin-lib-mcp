@@ -1,5 +1,6 @@
 package app.oreshkov.kotlinlibmcp.server.transport
 
+import app.oreshkov.ktmcpx.ModernBridge
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
@@ -31,7 +32,7 @@ class HttpTransportStopTest {
     fun cancellingAsSoonAsThePortListensStopsTheEngine() = repeat(ROUNDS) { round ->
         val port = ServerSocket(0).use { it.localPort }
         runBlocking {
-            val serving = launch(Dispatchers.IO) { runHttpServer(server(), port) }
+            val serving = launch(Dispatchers.IO) { server().let { runHttpServer(it, ModernBridge(it), port) } }
             val deadline = System.nanoTime() + 30_000_000_000L
             while (!listening(port)) {
                 if (System.nanoTime() > deadline) fail("round $round: the server never listened on $port")
@@ -49,7 +50,7 @@ class HttpTransportStopTest {
     fun aBusyPortFailsWithTheBindErrorNotACancellation() {
         ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { taken ->
             runBlocking {
-                assertFailsWith<BindException> { runHttpServer(server(), taken.localPort) }
+                assertFailsWith<BindException> { server().let { runHttpServer(it, ModernBridge(it), taken.localPort) } }
             }
         }
     }

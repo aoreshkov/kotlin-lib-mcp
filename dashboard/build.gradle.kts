@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":server")) // reuses McpServerFactory/LibraryService — UI stays thin
     implementation(compose.desktop.currentOs)
     implementation(libs.mcp.kotlinSdkServer) // `Server`, the type `createHttpEngine` takes
+    implementation(libs.ktMcpx.ktor) // `ModernBridge` (its kt-mcpx-core API), the other type it takes
     implementation(libs.ktor.server.core) // `EmbeddedServer`, the type it returns
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.swing)

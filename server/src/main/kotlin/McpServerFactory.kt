@@ -11,8 +11,11 @@ import app.oreshkov.kotlinlibmcp.server.resources.LibraryIndexResources
 import app.oreshkov.kotlinlibmcp.server.resources.registerLibraryIndexTemplate
 import app.oreshkov.kotlinlibmcp.server.resources.registerLibraryPackageTemplate
 import app.oreshkov.kotlinlibmcp.server.resources.segmentTemplateMatcherFactory
+import app.oreshkov.kotlinlibmcp.server.tasks.MAX_TTL_MS
+import app.oreshkov.kotlinlibmcp.server.tasks.POLL_INTERVAL_MS
 import app.oreshkov.kotlinlibmcp.server.tasks.TaskRecordStore
 import app.oreshkov.kotlinlibmcp.server.tasks.TaskStore
+import app.oreshkov.kotlinlibmcp.server.telemetry.Telemetry
 import app.oreshkov.kotlinlibmcp.server.telemetry.startTelemetry
 import app.oreshkov.kotlinlibmcp.server.telemetry.stopTelemetry
 import app.oreshkov.kotlinlibmcp.server.tools.registerDiffApiTool
@@ -27,6 +30,11 @@ import app.oreshkov.kotlinlibmcp.server.tools.registerListDeclarationsTool
 import app.oreshkov.kotlinlibmcp.server.tools.registerListPackagesTool
 import app.oreshkov.kotlinlibmcp.server.tools.registerListVersionsTool
 import app.oreshkov.kotlinlibmcp.server.tools.registerSearchSourceTool
+import app.oreshkov.ktmcpx.CacheableMethod
+import app.oreshkov.ktmcpx.ModernBridge
+import app.oreshkov.ktmcpx.ModernProtocol
+import app.oreshkov.ktmcpx.isKtMcpxSession
+import app.oreshkov.ktmcpx.tasks.installTasks
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
 import io.modelcontextprotocol.kotlin.sdk.types.EmptyJsonObject
@@ -35,6 +43,9 @@ import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import java.io.Closeable
 import java.nio.file.Path
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -137,12 +148,14 @@ data class ServerConfig(
      */
     val otel: Boolean = false,
     /**
-     * Opt into task-augmented `tools/call` (SEP-1686) for tools that declare `taskSupport` —
-     * `fetch_library` today (`--tasks`). Off by default while the extension is young: on, the
-     * server advertises the `tasks` capability and answers `tasks/get`/`result`/`list`/`cancel`.
+     * Opt into tasks for tools that declare `taskSupport` — `fetch_library` today (`--tasks`), in
+     * both protocol eras. Off by default while the extension is young. On, a legacy client sees the
+     * `tasks` capability and `tasks/get`/`result`/`list`/`cancel` (SEP-1686), and a 2026-07-28 client
+     * sees the `io.modelcontextprotocol/tasks` extension in `server/discover` (see [modernBridge]).
      *
-     * Supported on both transports. Task records are per-process and owned by the session that
-     * created them (see `tasks/TaskStore.kt`), so on HTTP each connection sees only its own.
+     * Supported on both transports. Legacy task records are per-process and owned by the session
+     * that created them (see `tasks/TaskStore.kt`), so on HTTP each connection sees only its own.
+     * 2026-07-28 tasks are the bridge's, in memory, and their id is their only credential.
      */
     val tasks: Boolean = false,
     /**
@@ -176,6 +189,11 @@ data class ServerConfig(
  */
 class McpServerHandle(
     val server: Server,
+    /**
+     * Serves 2026-07-28 requests for [server]; both transports mount it beside the SDK's own (see
+     * [modernBridge]). Closed by [close], for good: a stopped dashboard engine keeps using it.
+     */
+    val bridge: ModernBridge,
     val service: LibraryService,
     val cache: LibraryCache,
     private val fetcher: MavenSourceFetcherImpl,
@@ -186,6 +204,9 @@ class McpServerHandle(
     override fun close() {
         logForwarderScope?.cancel()
         routeKermitToSlf4j() // drop the forwarder writer (if any) for the closed server
+        // Ends open listen streams and cancels running 2026-07-28 tasks. Closing again does nothing,
+        // which matters on stdio: `serveDualEraStdio` already closed it at EOF.
+        runBlocking { bridge.close() }
         // Before the fetcher's client goes away, so in-flight downloads unwind rather than failing
         // on a closed transport.
         taskStore?.close()
@@ -194,6 +215,47 @@ class McpServerHandle(
         otelSdk?.let { stopTelemetry(it) }
         fetcher.close()
     }
+}
+
+/** How long `tools/list`, `prompts/list` and the other lists fixed at startup may be cached. */
+private val FIXED_LIST_TTL: Duration = 1.hours
+
+/**
+ * The bridge that serves MCP 2026-07-28 for [server] (kt-mcpx). Legacy revisions stay on the SDK; this
+ * answers only modern requests, through short-lived SDK sessions of the same [server], so no tool,
+ * resource or prompt knows which era called it. Removing kt-mcpx later touches this function, the two
+ * transports and the build, nothing else.
+ *
+ * The caching hints must be true, since a 2026-07-28 client may reuse a result for its `ttlMs`:
+ * - `server/discover`, `tools/list`, `prompts/list`, `resources/templates/list`: one hour. All are
+ *   fixed when the server starts.
+ * - `resources/list`: zero. Every `fetch_library` adds a library's index; a client that listens hears
+ *   `list_changed`, one that doesn't has only the TTL to go by.
+ * - `resources/read`: zero. An index summary is computed from a cache a re-fetch can rewrite.
+ *
+ * With [tasks] (`--tasks`) the Tasks extension is installed too, so `fetch_library`, the one tool that
+ * declares `taskSupport`, can become a task for a client that declares the extension. It keeps the
+ * legacy limits: retention [MAX_TTL_MS] and a [POLL_INTERVAL_MS] poll. These tasks are the bridge's,
+ * in memory only. Legacy tasks stay in [TaskStore] and survive a restart; these don't.
+ */
+internal fun modernBridge(server: Server, tasks: Boolean = false): ModernBridge = ModernBridge(server) {
+    cache(CacheableMethod.ServerDiscover, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ToolsList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.PromptsList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ResourcesTemplatesList, ttl = FIXED_LIST_TTL)
+    cache(CacheableMethod.ResourcesList, ttl = Duration.ZERO)
+    cache(CacheableMethod.ResourcesRead, ttl = Duration.ZERO)
+    if (tasks) {
+        installTasks {
+            ttl = MAX_TTL_MS.milliseconds
+            pollInterval = POLL_INTERVAL_MS.milliseconds
+        }
+    }
+}
+
+/** `Telemetry.bridgeProtocolVersion` for [server]: 2026-07-28 for a session the bridge opened. */
+internal fun bridgeProtocolVersionOf(server: Server): (sessionId: String) -> String? = { sessionId ->
+    ModernProtocol.VERSION.takeIf { server.sessions[sessionId]?.isKtMcpxSession == true }
 }
 
 /**
@@ -277,6 +339,8 @@ object McpServerFactory {
         }
         // One index resource per already-cached library (startup snapshot).
         runBlocking { cache.list() }.forEach { indexResources.register(it) }
+        // Process-wide like the tracer, and reset with it by stopTelemetry.
+        if (otelSdk != null) Telemetry.bridgeProtocolVersion = bridgeProtocolVersionOf(server)
 
         // Only mirror logs to clients when opted in; otherwise stderr is the sole channel.
         val logForwarderScope = if (config.forwardLogsToClient) {
@@ -287,6 +351,7 @@ object McpServerFactory {
 
         return McpServerHandle(
             server = server,
+            bridge = modernBridge(server, tasks = config.tasks),
             service = service,
             cache = cache,
             fetcher = fetcher,

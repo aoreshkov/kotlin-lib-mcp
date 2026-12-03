@@ -45,9 +45,24 @@ the tool set; so must server-to-client requests a task body makes (the elicitati
 is already in them. `TaskHandlerInstallationTest` and `TaskDispatchTest` pin both directions.
 
 **Registering them differs per transport**, because the SDK only sometimes hands us the session.
-stdio calls `registerTaskHandlers` on the `ServerSession` `runStdioServer` owns. HTTP has no such
-object — `mcpStreamableHttp` creates a session per connection internally — so it goes through
-`installTaskHandlersOnEverySession`, which delegates to `onEachSession` (see `mcp-server.md`).
+stdio calls `registerTaskHandlers` on the legacy `ServerSession` that `serveDualEraStdio` hands to
+`runStdioServer`. HTTP has no such object — `mcpStreamableHttp` creates a session per connection
+internally — so it goes through `installTaskHandlersOnEverySession`, which delegates to
+`onEachSession` (see `mcp-server.md`) and **skips kt-mcpx's sessions** (`isKtMcpxSession`, already
+true when `onConnect` fires). A bridge session lives for one request, so a legacy task owned by its
+`sessionId` would be stranded. `BridgeSessionsTest` fails if the skip goes.
+
+**2026-07-28 tasks are not ours.** For a 2026-07-28 client that declares the
+`io.modelcontextprotocol/tasks` extension, `fetch_library` runs as a task of kt-mcpx-tasks, installed
+by `modernBridge` behind the same `--tasks`. Nothing in `tasks/` sees them. They differ from legacy
+tasks in four ways. They live **in memory**: there is no `TaskRecordStore` and no orphan recovery, so
+a restart loses them, and a client that polls a lost id calls `fetch_library` again, which is
+idempotent and cache-first. They are owned by **no session**: the 128-bit id is the credential, as
+`dualEra` passes no `caller`. **Progress becomes `statusMessage`** once the task outlives its 250 ms
+creation window, instead of notifications. A version question asked after the window parks the task
+in `input_required` until `tasks/update`. Retention and poll interval are the legacy ones (`MAX_TTL_MS`,
+`POLL_INTERVAL_MS`). `ModernTasksTest` pins all of this. `handle.close()` closes the bridge, which
+cancels running modern tasks, before `TaskStore.close()`.
 
 **Tasks are owned by a session.** One `TaskStore` serves every session, so every client-facing
 operation takes the caller's `sessionId` as `owner` and filters by it — `dispatchToolCall` takes it

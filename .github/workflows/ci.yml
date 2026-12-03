@@ -271,8 +271,10 @@ jobs:
   # The official MCP conformance suite, run against the shipped distribution over Streamable HTTP.
   # Unit tests pin individual behaviours; this checks the wire against the spec as an independent
   # client sees it (initialize, ping, completion, tools/resources/prompts listing, SSE streams,
-  # DNS-rebinding protection, every message schema-validated). Scenarios that need the suite's own
-  # fixture server are listed, with the reason, in .github/conformance/baseline.yml.
+  # DNS-rebinding protection, every message schema-validated). Both protocol revisions are run
+  # against the one endpoint: 2026-07-28 (kt-mcpx's bridge) and 2025-11-25 (the SDK's route).
+  # Scenarios that need the suite's own fixture server are listed, with the reason, in
+  # .github/conformance/baseline-<revision>.yml.
   conformance:
     name: MCP conformance (Streamable HTTP)
     runs-on: ubuntu-latest
@@ -300,9 +302,10 @@ jobs:
       - name: Install the conformance suite
         run: npm ci --prefix .github/conformance --ignore-scripts --no-audit --no-fund
 
+      # With --tasks, so 2026-07-28's Tasks-extension negotiation is exercised too.
       - name: Start the server over Streamable HTTP
         run: |
-          server/build/install/server/bin/server --transport http --port 3000 \
+          server/build/install/server/bin/server --transport http --port 3000 --tasks \
             --cache-dir "$RUNNER_TEMP/cache" > "$RUNNER_TEMP/server.log" 2>&1 &
           for _ in $(seq 1 60); do
             curl -s -o /dev/null http://127.0.0.1:3000/mcp && exit 0
@@ -310,14 +313,24 @@ jobs:
           done
           echo "the server did not start listening"; cat "$RUNNER_TEMP/server.log"; exit 1
 
-      # Fails on any failing scenario that is not in the baseline, and on a baseline entry that
-      # now passes, so the baseline cannot go stale.
-      - name: Run the conformance suite
+      # Each fails on any failing scenario that is not in its baseline, and on a baseline entry that
+      # now passes, so neither baseline can go stale. The second runs even when the first failed.
+      - name: 2026-07-28 (kt-mcpx's bridge)
         run: >
           .github/conformance/node_modules/.bin/conformance server
           --url http://127.0.0.1:3000/mcp
-          --expected-failures .github/conformance/baseline.yml
-          --output-dir "$RUNNER_TEMP/conformance"
+          --requirements 2026-07-28
+          --expected-failures .github/conformance/baseline-2026-07-28.yml
+          --output-dir "$RUNNER_TEMP/conformance/2026-07-28"
+
+      - name: 2025-11-25 (the SDK's route)
+        if: success() || failure()
+        run: >
+          .github/conformance/node_modules/.bin/conformance server
+          --url http://127.0.0.1:3000/mcp
+          --requirements 2025-11-25
+          --expected-failures .github/conformance/baseline-2025-11-25.yml
+          --output-dir "$RUNNER_TEMP/conformance/2025-11-25"
 
       - name: Upload conformance results
         if: failure()

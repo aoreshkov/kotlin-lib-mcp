@@ -6,6 +6,7 @@ import app.oreshkov.kotlinlibmcp.server.telemetry.METHOD_TASKS_LIST
 import app.oreshkov.kotlinlibmcp.server.telemetry.METHOD_TASKS_RESULT
 import app.oreshkov.kotlinlibmcp.server.telemetry.taskSpan
 import app.oreshkov.kotlinlibmcp.server.onEachSession
+import app.oreshkov.ktmcpx.isKtMcpxSession
 import app.oreshkov.kotlinlibmcp.server.runCatchingCancellable
 import io.modelcontextprotocol.kotlin.sdk.server.ClientConnection
 import io.modelcontextprotocol.kotlin.sdk.server.RegisteredTool
@@ -55,13 +56,21 @@ import kotlinx.serialization.json.put
  */
 
 /**
- * Installs task support on every session [this] server accepts — the entry point for transports
- * that never hand us a `ServerSession`, which today means HTTP.
+ * Installs task support on every legacy session [this] server accepts — the entry point for
+ * transports that never hand us a `ServerSession`, which today means HTTP.
+ *
+ * kt-mcpx's sessions are skipped ([isKtMcpxSession], already true when `onConnect` fires): one exists
+ * per 2026-07-28 request while it runs, so a legacy task owned by its `sessionId` would be stranded
+ * the moment the request ends, and a 2026-07-28 task is the bridge's to run. Their `tools/call`
+ * stays the SDK's own. kt-mcpx also strips the legacy `task` hint from a modern call, so this is the
+ * first of two layers, not the only one.
  *
  * See [onEachSession] for why this cannot simply pick the newest session.
  */
 fun Server.installTaskHandlersOnEverySession(store: TaskStore) =
-    onEachSession { session -> session.registerTaskHandlers(this, store) }
+    onEachSession { session ->
+        if (!session.isKtMcpxSession) session.registerTaskHandlers(this, store)
+    }
 
 /**
  * Installs task support on one session. Call after `Server.createSession`, for transports that own
