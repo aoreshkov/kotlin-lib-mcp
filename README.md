@@ -13,8 +13,10 @@ An [MCP](https://modelcontextprotocol.io) server that, on request, downloads the
 library (e.g. `io.ktor:ktor-client-core:3.5.1`), parses them with the Kotlin **Analysis API**
 (standalone K2/FIR mode), and exposes structured information — public API surface, KDoc,
 dependencies/metadata, raw source + search — to MCP clients: Claude Code, Claude Desktop,
-IntelliJ IDEA (AI Assistant / Junie), VS Code and GitHub Copilot. An optional Compose Desktop
-dashboard runs the same server in-process.
+IntelliJ IDEA (AI Assistant / Junie), VS Code and GitHub Copilot. It speaks MCP **2026-07-28** and
+**2025-11-25** on the same endpoint, and the client picks
+([Protocol revisions](guide/protocol.md#protocol-revisions)). An optional Compose Desktop dashboard
+runs the same server in-process.
 
 **[Tools](#tools)** — `fetch_library` · `list_packages` · `list_declarations` ·
 `get_api_signature` · `get_kdoc` · `get_source` · `search_source` · `diff_versions` · `diff_api` ·
@@ -113,7 +115,8 @@ transitive dependencies) degrade to `bestEffort: true` PSI signatures instead of
 
 - [Clients](guide/clients.md): IntelliJ IDEA, Android Studio, Junie, `.mcp.json`, MCP registries
 - [Configuration](guide/configuration.md): Streamable HTTP, command-line flags, cache location
-- [Protocol features](guide/protocol.md): tool metadata, elicitation, tasks, resources, prompt, icons
+- [Protocol features](guide/protocol.md): protocol revisions, tool metadata, elicitation, tasks,
+  resources, prompt, icons
 - [Telemetry](guide/telemetry.md): OpenTelemetry traces with `--otel`
 
 ## Privacy
