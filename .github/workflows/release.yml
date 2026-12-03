@@ -123,7 +123,7 @@ jobs:
 
       # The changelog entry leads the page and GitHub's generated PR list follows it.
       - name: Create GitHub release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: server/build/install/kotlin-lib-mcp-server-*.zip
           body_path: release-notes.md
