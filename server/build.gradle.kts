@@ -26,6 +26,9 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.cliKit)
     implementation(libs.mcp.kotlinSdkServer)
+    implementation(libs.ktMcpx.ktor)
+    implementation(libs.ktMcpx.stdio)
+    implementation(libs.ktMcpx.tasks)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.server.core)
@@ -40,6 +43,9 @@ dependencies {
     testImplementation(platform(libs.opentelemetry.bom))
     testImplementation(libs.opentelemetry.sdk.testing)
     testImplementation(libs.cliKit.testing)
+    // The 2026-07-28 contract kit, and a real HTTP engine under its client for the dual-era tests.
+    testImplementation(libs.ktMcpx.testing)
+    testImplementation(libs.ktor.client.cio)
 }
 
 // `kotlin-compiler` bundles stale, unrelocated copies of jars we depend on for real; without this

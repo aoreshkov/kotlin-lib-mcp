@@ -29,18 +29,21 @@ you invest time.
 | `tools/` | Generator for the SEP-973 icon PNGs the server advertises and the brand SVG. The module never ships; its output does |
 
 CI also runs the official [MCP conformance suite](https://github.com/modelcontextprotocol/conformance)
-against the server over Streamable HTTP. To run it the same way locally (needs Node):
+against the server over Streamable HTTP, once per protocol revision. To run it the same way locally
+(needs Node):
 
 ```sh
 ./gradlew :server:installDist
 npm ci --prefix .github/conformance --ignore-scripts
-server/build/install/server/bin/server --transport http --port 3000 &
-.github/conformance/node_modules/.bin/conformance server --url http://127.0.0.1:3000/mcp \
-  --expected-failures .github/conformance/baseline.yml
+server/build/install/server/bin/server --transport http --port 3000 --tasks &
+for rev in 2026-07-28 2025-11-25; do
+  .github/conformance/node_modules/.bin/conformance server --url http://127.0.0.1:3000/mcp \
+    --requirements "$rev" --expected-failures ".github/conformance/baseline-$rev.yml"
+done
 ```
 
-A failing scenario that is not in `.github/conformance/baseline.yml` is a real conformance bug; the
-file explains what does belong there.
+A failing scenario that is not in that revision's `.github/conformance/baseline-<revision>.yml` is a
+real conformance bug; each file explains what does belong there.
 
 ## Project conventions
 

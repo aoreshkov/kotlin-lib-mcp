@@ -88,6 +88,13 @@ fires `onConnect` before the Streamable HTTP route feeds the POST body to the tr
 `SessionSetupTest.configuresEverySessionNotJustTheNewest` is the test that actually discriminates
 the sweep from the shortcut; keep it green.
 
+**kt-mcpx's sessions go through `onConnect` too.** The 2026-07-28 bridge runs every modern request in
+a short-lived SDK session of our `Server` (a modern task's session lives as long as the task), so
+`onEachSession` configures those as well. That is right for the completion handler, which modern
+`completion/complete` needs. It is wrong for anything keyed by `sessionId` or broadcast to sessions:
+skip them with `isKtMcpxSession`, as the legacy task handlers and the log forwarder do. Keep per-session
+setup cheap, and never count connected clients in `onConnect`.
+
 **Dispatch concurrency is the SDK's job now (0.15.0):** `Protocol` launches inbound requests and
 notifications on a per-connection handler scope once `notifications/initialized` has arrived,
 keeping responses inline and letting `ping`/`cancelled`/`progress`/`initialized` bypass its
@@ -114,7 +121,9 @@ the anti-deadlock property, the serial handshake, and cancellation.
 configured purely from the standard `OTEL_*` env vars via `AutoConfiguredOpenTelemetrySdk`. Off
 means inert (no-op tracer, no threads, no network). Attribute names follow the MCP semantic
 conventions and are all **Development** status — they live as `AttributeKey` constants in one
-place so a rename is a single edit.
+place so a rename is a single edit. A span from a kt-mcpx session carries `mcp.protocol.version`
+in place of `mcp.session.id`: that id is synthetic and dies with the request
+(`Telemetry.bridgeProtocolVersion`).
 
 **Telemetry authoring:** every MCP entry point opens its span through the helpers in
 `server/.../telemetry/Telemetry.kt` (`guarded` for tools — it is a `ClientConnection` extension so

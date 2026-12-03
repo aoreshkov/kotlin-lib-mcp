@@ -1,0 +1,56 @@
+# Expected failures of `conformance server --requirements 2026-07-28` against this server's /mcp,
+# where kt-mcpx's bridge serves the revision in front of the MCP Kotlin SDK. CI runs the server with
+# --tasks, so the Tasks extension is advertised too.
+#
+# A failing scenario that is not listed here fails CI, and so does a listed one that starts passing
+# ("stale baseline"). This server registers its own tools, not the suite's fixtures, so every entry is
+# a scenario that calls a fixture tool, prompt or `test://` resource and finds none. None of them is a
+# known defect. When bumping the suite, read each new failure's checks.json before listing it here.
+server:
+  # Call a fixture tool (test_image_content, test_audio_content, test_embedded_resource,
+  # test_multiple_content_types, test_tool_with_progress). Progress itself is covered by
+  # fetch_library's own tests.
+  - tools-call-image
+  - tools-call-audio
+  - tools-call-embedded-resource
+  - tools-call-mixed-content
+  - tools-call-with-progress
+
+  # Read the suite's test:// resources and templates.
+  - resources-read-text
+  - resources-read-binary
+  - resources-templates-read
+
+  # Get the suite's test_* prompts.
+  - prompts-get-simple
+  - prompts-get-with-args
+  - prompts-get-embedded-resource
+  - prompts-get-with-image
+
+  # The two failing checks call test_missing_capability, a fixture tool. The rest of the scenario,
+  # subscriptions/listen included, passes.
+  - server-stateless
+
+  # MRTR: each scenario calls a fixture tool (or prompt) that asks the client something. The version
+  # picker is this server's one question, and ElicitationOverMrtrTest covers it. missing-input-response
+  # only warns (the fixture call completes instead of asking again), but a warning counts too.
+  - input-required-result-missing-input-response
+  - input-required-result-basic-elicitation
+  - input-required-result-basic-sampling
+  - input-required-result-basic-list-roots
+  - input-required-result-request-state
+  - input-required-result-multiple-input-requests
+  - input-required-result-multi-round
+  - input-required-result-non-tool-request
+  - input-required-result-result-type
+  - input-required-result-tampered-state
+  - input-required-result-capability-check
+
+# Run but never scored, so not listed (the baseline check ignores them):
+# - tasks-* (extension): each calls fixture tools (slow_compute, failing_job, confirm_delete, greet,
+#   test_tool_with_task); the checks that need none pass. fetch_library's tasks are covered by
+#   ModernTasksTest.
+# - json-schema-2020-12 (pending): calls a fixture tool; the SDK's ToolSchema could not carry its
+#   input schema anyway.
+# - http-custom-header-server-validation (pending): needs a tool annotated with x-mcp-header, and no
+#   tool here takes a header.

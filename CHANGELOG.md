@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **MCP 2026-07-28 is served alongside 2025-11-25**, on the same `/mcp` endpoint over HTTP and on the
+  same stream over stdio, through [kt-mcpx](https://github.com/aoreshkov/kt-mcpx), a bridge in front
+  of the Kotlin SDK. A 2026-07-28 client gets `server/discover`, every tool, resource, template,
+  prompt and completion, progress, `subscriptions/listen` (including `resources/list_changed` after
+  a fetch), and the version picker through MRTR (`input_required` and a retry). Legacy clients see no
+  change. kt-mcpx goes away once the SDK serves both eras itself.
+- **With `--tasks`, 2026-07-28 clients get the Tasks extension** (`io.modelcontextprotocol/tasks`):
+  a `fetch_library` that runs past 250 ms becomes a task, polled with `tasks/get`, answered with
+  `tasks/update` and stopped with `tasks/cancel`. These tasks live in memory, are lost on restart, and
+  their id is their only credential. Legacy tasks are unchanged and still survive a restart.
+- **Caching hints on 2026-07-28 results**: an hour for the lists that are fixed at startup, and zero
+  for `resources/list` and `resources/read`, which change with every fetch.
+- **Traces of 2026-07-28 requests** (`--otel`) carry `mcp.protocol.version` instead of the per-request
+  session id the bridge makes up.
+
 ### Changed
+- **stdio now answers a line that is not JSON-RPC** with -32700 or -32600 instead of dropping it, and
+  refuses a line over 4 MiB without reading it into memory.
 - **The README is shorter.** Client setup, configuration, protocol features and telemetry moved to
   `guide/`, and building from source moved to `CONTRIBUTING.md`.
 - **Release pages lead with the changelog entry**, followed by the generated list of PRs.

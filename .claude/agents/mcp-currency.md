@@ -19,20 +19,18 @@ version and migration notes since the pinned version); MCP registry docs and cur
 content.
 
 **Track the SDK, not just its version number.** Since 2026-07-28 the current spec revision is
-one the Kotlin SDK does not implement, so "are we on the latest `kotlin-sdk-server`?" and "are
-we on the current spec?" have different answers and both must be reported. The pinned version
-being the newest release is **not** evidence of spec currency. Check the SDK's implementation
-tracking issue **#842** and the per-SEP issues under it — at minimum **#808** (MRTR, which
-replaces this repo's `elicitation/VersionElicitation.kt`), **#815** (stateless core, which
-removes sessions and therefore `SessionSetup.kt` and `TaskStore`'s ownership model), **#817**
-(Tasks as an extension: `tasks/result` and `tasks/list` are deleted, `tasks/update` added) and
-**#813** (`ttlMs`/`cacheScope` on every list/read result, which this repo does not yet emit).
-Report movement on those as a finding in its own right, and say plainly when there has been
-none. The SDK's milestones page (github.com/modelcontextprotocol/kotlin-sdk/milestones) maps that
-work to planned releases (as of 2026-10-01: 0.17.0 the 2026-07-28 wire, 0.18.0 MRTR, 0.23.0 the
-tasks extension) — report a milestone that closed or shipped, and compare against `CLAUDE.md`'s
-"2026-07-28 horizon". Porting ahead of the SDK is explicitly not recommended: `ConcurrentDispatchTransport.kt`
-was written for 0.14.0 and deleted at 0.15.0 when the SDK shipped the same behaviour.
+one the Kotlin SDK does not implement. This repo serves it anyway through **kt-mcpx**
+(`app.oreshkov.ktmcpx`, `ktMcpx` in the catalog), a bridge in front of the SDK, so report three
+things: whether `kotlin-sdk-server` is the latest release, whether `ktMcpx` is the latest kt-mcpx
+minor for that SDK minor (each kt-mcpx minor pins one SDK minor), and how far the SDK itself has got
+towards making kt-mcpx unnecessary. For the last, check the SDK's tracking issue **#842** and the
+per-SEP issues under it — at minimum **#808** (MRTR), **#815** (stateless core), **#817** (Tasks as
+an extension) and **#813** (`ttlMs`/`cacheScope`). Report movement on those as a finding in its own
+right, and say plainly when there has been none. The SDK's milestones page
+(github.com/modelcontextprotocol/kotlin-sdk/milestones) maps that work to planned releases (as of
+2026-12-03: 0.17.0 dual-era on the stateless route, 0.18.0 MRTR, 0.23.0 the Tasks extension). Compare
+against `CLAUDE.md`'s "Two protocol eras" and the `mcp-sdk-bump` skill's retirement map. Hand-writing
+2026-07-28 surface in this repo is not recommended: what the bridge lacks belongs in kt-mcpx.
 
 **Project gotchas:** stdio transport must never write to stdout except protocol frames —
 evaluate any recommendation against that. Every tool deliberately declares title + behavior

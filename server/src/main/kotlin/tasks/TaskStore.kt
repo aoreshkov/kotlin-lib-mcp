@@ -57,7 +57,7 @@ internal const val MAX_TTL_MS = 60 * 60 * 1000L
  * Suggested `tasks/get` cadence. A `fetch_library` runs seconds→tens of seconds, so sub-second
  * polling would only burn round-trips.
  */
-private const val POLL_INTERVAL_MS = 1_000L
+internal const val POLL_INTERVAL_MS = 1_000L
 
 private val log = Logger.withTag("TaskStore")
 

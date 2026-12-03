@@ -3,10 +3,13 @@ package app.oreshkov.kotlinlibmcp.server.transport
 import app.oreshkov.kotlinlibmcp.server.tasks.MAX_TTL_MS
 import app.oreshkov.kotlinlibmcp.server.tasks.TaskStore
 import app.oreshkov.kotlinlibmcp.server.tasks.installTaskHandlersOnEverySession
+import app.oreshkov.ktmcpx.ModernBridge
+import app.oreshkov.ktmcpx.ktor.dualEra
 import co.touchlab.kermit.Logger
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.routing.routing
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 import kotlin.time.Duration
@@ -79,9 +82,17 @@ private const val STOP_TIMEOUT_MILLIS = 2_000L
  *
  * Starting the engine binds the socket, so a busy port throws out of `start`/`startSuspend`. Ktor
  * has created the application by then, so a caller that outlives the failure should still `stop` it.
+ *
+ * **Both protocol revisions share [MCP_PATH].** The SDK's route serves 2025-11-25 and earlier
+ * (`initialize`, sessions, GET and DELETE). `dualEra` takes only 2026-07-28 POSTs, chosen by their
+ * headers, and hands them to [bridge]. Being on the same path is what puts modern requests behind the
+ * SDK's Host/Origin check, which it installs on the shared `route(path)` node. Modern requests have no
+ * session, so the idle timeout and the heartbeat above apply to legacy clients only. The bridge sends
+ * its own SSE keep-alive every 30 s, and a 2026-07-28 task doesn't depend on any session.
  */
 fun createHttpEngine(
     server: Server,
+    bridge: ModernBridge,
     port: Int,
     host: String = LOOPBACK_HOST,
     allowedHosts: List<String> = emptyList(),
@@ -95,14 +106,21 @@ fun createHttpEngine(
     if (allowedOrigins.isNotEmpty()) log.i { "Additionally accepting Origin: $allowedOrigins" }
     return embeddedServer(CIO, host = host, port = port) {
         mcpStreamableHttp(
+            path = MCP_PATH,
             allowedHosts = (LOCALHOST_HOSTS + allowedHosts).takeIf { allowedHosts.isNotEmpty() },
             allowedOrigins = (LOCALHOST_HOSTS + allowedOrigins).takeIf { allowedOrigins.isNotEmpty() },
             // Non-null opts in: the SDK sends no heartbeat at all by default.
             sseHeartbeatConfig = { period = SSE_HEARTBEAT_PERIOD },
             sessionIdleTimeout = SESSION_IDLE_TIMEOUT,
         ) { server }
+        routing {
+            dualEra(MCP_PATH) { bridge }
+        }
     }
 }
+
+/** The one endpoint both protocol revisions are served on. */
+internal const val MCP_PATH: String = "/mcp"
 
 /**
  * Runs [server] over the MCP Streamable HTTP transport ([createHttpEngine]), bound to [host]:[port],
@@ -110,12 +128,13 @@ fun createHttpEngine(
  * stops it on SIGTERM or Ctrl-C: a blocking `start(wait = true)` would ignore it, leaving the stop
  * to Ktor's own shutdown hook, which races `close()`.
  *
- * When [taskStore] is non-null (`--tasks`), task support is installed on every session this server
- * accepts. Unlike stdio there is no session object here to register on — see
- * [installTaskHandlersOnEverySession].
+ * When [taskStore] is non-null (`--tasks`), legacy task support is installed on every legacy session
+ * this server accepts. Unlike stdio there is no session object here to register on — see
+ * [installTaskHandlersOnEverySession]. 2026-07-28 tasks are [bridge]'s own.
  */
 suspend fun runHttpServer(
     server: Server,
+    bridge: ModernBridge,
     port: Int,
     host: String = LOOPBACK_HOST,
     allowedHosts: List<String> = emptyList(),
@@ -125,7 +144,7 @@ suspend fun runHttpServer(
     Logger.withTag("HttpTransport").i { "MCP Streamable HTTP endpoint on http://$host:$port/mcp" }
     // Before the engine starts, so no connection can be accepted ahead of the hook.
     taskStore?.let { server.installTaskHandlersOnEverySession(it) }
-    val engine = createHttpEngine(server, port, host, allowedHosts, allowedOrigins)
+    val engine = createHttpEngine(server, bridge, port, host, allowedHosts, allowedOrigins)
     // Not cancellable: Ktor's `startSuspend` is `withContext { start() }` around a blocking start, so
     // a cancel arriving after the socket binds makes it throw although the engine is up — skipping
     // the `finally` below and leaving the engine running past `close()`. A cancel that came during

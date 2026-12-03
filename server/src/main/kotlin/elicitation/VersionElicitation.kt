@@ -36,11 +36,15 @@ import kotlinx.serialization.json.contentOrNull
  * public Maven version number — so form mode is the correct and less invasive choice, and no field
  * ever carries a URL (the spec's SHOULD NOT for form fields).
  *
- * **Everything about elicitation lives in this file on purpose.** The draft 2026-07-28 spec
- * replaces this nested request/response shape with the multi-round-trip pattern (the server returns
- * an `InputRequiredResult` and the client *retries* the call carrying `inputResponses`), and moves
- * client capabilities into per-request `_meta`. When the SDK grows those types, this file is the
- * only thing that has to change.
+ * **Everything about elicitation lives in this file on purpose.** 2026-07-28 replaces this nested
+ * request/response shape with the multi-round-trip pattern (the server returns `input_required` and
+ * the client *retries* the call carrying `inputResponses`), and moves client capabilities into
+ * per-request `_meta`. Served through kt-mcpx's bridge, this file needed no change: the bridge's
+ * session builds `clientCapabilities` from that `_meta`, turns `createElicitation` into an input
+ * request, and answers it at once on the retry. That holds only while the handler is **replay-safe
+ * up to the question**: everything before [ask] runs again on every round. Today that is one
+ * `maven-metadata.xml` read. When the SDK serves MRTR itself, this file is still the only thing that
+ * may have to change.
  */
 
 private val log = Logger.withTag("VersionElicitation")

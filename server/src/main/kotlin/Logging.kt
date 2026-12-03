@@ -1,5 +1,6 @@
 package app.oreshkov.kotlinlibmcp.server
 
+import app.oreshkov.ktmcpx.isKtMcpxSession
 import co.touchlab.kermit.LogWriter
 import co.touchlab.kermit.Logger
 import co.touchlab.kermit.Severity
@@ -52,6 +53,11 @@ private object Slf4jLogWriter : LogWriter() {
  *
  * [log] must never block a caller: records go through a bounded drop-oldest channel and a
  * single drainer coroutine on [scope]; sends to mid-handshake or closing sessions are ignored.
+ *
+ * Legacy clients only. kt-mcpx's sessions are skipped: one exists per 2026-07-28 request while it
+ * runs (a 2026-07-28 task's for as long as the task), and 2026-07-28 has no `logging/setLevel`. A
+ * modern client gets a log line only on the request whose handler logged it, which this drainer never
+ * is, so the bridge would drop these sends anyway.
  */
 fun attachMcpLogForwarder(server: Server, scope: CoroutineScope) {
     val channel = Channel<LoggingMessageNotification>(
@@ -61,6 +67,7 @@ fun attachMcpLogForwarder(server: Server, scope: CoroutineScope) {
     scope.launch {
         for (notification in channel) {
             server.sessions.values.forEach { session ->
+                if (session.isKtMcpxSession) return@forEach
                 runCatchingCancellable { session.sendLoggingMessage(notification) }
             }
         }

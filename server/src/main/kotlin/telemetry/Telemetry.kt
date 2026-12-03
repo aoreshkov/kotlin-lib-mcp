@@ -60,6 +60,7 @@ private val log = Logger.withTag("Telemetry")
 
 private val MCP_METHOD_NAME = AttributeKey.stringKey("mcp.method.name")
 private val MCP_SESSION_ID = AttributeKey.stringKey("mcp.session.id")
+private val MCP_PROTOCOL_VERSION = AttributeKey.stringKey("mcp.protocol.version")
 private val MCP_RESOURCE_URI = AttributeKey.stringKey("mcp.resource.uri")
 private val GEN_AI_TOOL_NAME = AttributeKey.stringKey("gen_ai.tool.name")
 private val GEN_AI_PROMPT_NAME = AttributeKey.stringKey("gen_ai.prompt.name")
@@ -103,12 +104,22 @@ internal object Telemetry {
     @Volatile
     internal var networkTransport: String = TRANSPORT_PIPE
 
+    /**
+     * The protocol revision of a session the 2026-07-28 bridge opened for one request, or `null` for
+     * a legacy session. Such a session's id is synthetic and dies with the request, so a span reports
+     * the revision (`mcp.protocol.version`) in place of `mcp.session.id`, which would only mislead.
+     * Set by the factory once the server exists; the telemetry code never sees kt-mcpx itself.
+     */
+    @Volatile
+    internal var bridgeProtocolVersion: (sessionId: String) -> String? = { null }
+
     /** True once [startTelemetry] (or a test) has installed a real tracer. */
     internal val enabled: Boolean get() = tracer !== NOOP
 
     internal fun reset() {
         tracer = NOOP
         networkTransport = TRANSPORT_PIPE
+        bridgeProtocolVersion = { null }
     }
 }
 
@@ -221,13 +232,19 @@ private suspend fun <T> mcpSpan(
     block: suspend () -> T,
 ): T {
     val parent = parentContext(meta)
+    val modernVersion = sessionId?.let(Telemetry.bridgeProtocolVersion)
     val span = Telemetry.tracer.spanBuilder(if (target == null) method else "$method $target")
         .setParent(parent)
         .setSpanKind(SpanKind.SERVER)
         .setAllAttributes(extra)
         .setAttribute(MCP_METHOD_NAME, method)
         .setAttribute(NETWORK_TRANSPORT, Telemetry.networkTransport)
-        .apply { sessionId?.let { setAttribute(MCP_SESSION_ID, it) } }
+        .apply {
+            when {
+                modernVersion != null -> setAttribute(MCP_PROTOCOL_VERSION, modernVersion)
+                sessionId != null -> setAttribute(MCP_SESSION_ID, sessionId)
+            }
+        }
         .startSpan()
 
     return try {

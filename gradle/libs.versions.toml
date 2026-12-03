@@ -10,6 +10,9 @@ kover = "0.9.11"
 
 # Third-party
 mcpKotlinSdk = "0.16.0"
+# Serves MCP 2026-07-28 beside the SDK's legacy revisions (see McpServerFactory.modernBridge). Each
+# kt-mcpx minor is built against exactly one SDK minor (0.3 ↔ 0.16): bump the two together, kt-mcpx first.
+ktMcpx = "0.3.0"
 ktor = "3.6.1"
 compose = "1.12.2"             # aligned to Kotlin 2.4.x
 kotlinxCoroutines = "1.11.0"
@@ -36,6 +39,11 @@ composeCompiler-gradle-plugin = { module = "org.jetbrains.kotlin:compose-compile
 
 # MCP (server-only artifact — the SDK is modular since 0.9.x)
 mcp-kotlinSdkServer = { module = "io.modelcontextprotocol:kotlin-sdk-server", version.ref = "mcpKotlinSdk" }
+# The 2026-07-28 bridge in front of the SDK: HTTP route, stdio router, Tasks extension, contract kit.
+ktMcpx-ktor = { module = "app.oreshkov.ktmcpx:kt-mcpx-ktor", version.ref = "ktMcpx" }
+ktMcpx-stdio = { module = "app.oreshkov.ktmcpx:kt-mcpx-stdio", version.ref = "ktMcpx" }
+ktMcpx-tasks = { module = "app.oreshkov.ktmcpx:kt-mcpx-tasks", version.ref = "ktMcpx" }
+ktMcpx-testing = { module = "app.oreshkov.ktmcpx:kt-mcpx-testing", version.ref = "ktMcpx" }
 
 # Ktor. These pin only what we declare; the four Ktor modules the MCP SDK alone pulls in
 # (`ktor-server-sse`, `-content-negotiation`, `-websockets`, `ktor-serialization-kotlinx-json`)

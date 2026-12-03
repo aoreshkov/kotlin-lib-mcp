@@ -1,4 +1,5 @@
-# Expected failures for the MCP conformance suite (`conformance server --expected-failures`).
+# Expected failures of `conformance server --requirements 2025-11-25` against this server's /mcp,
+# where the MCP Kotlin SDK serves the revision (2026-07-28 has its own baseline-2026-07-28.yml).
 #
 # Every scenario below drives the suite's reference "everything" server: it calls tools, prompts
 # and resources only that fixture defines (`test_tool_with_progress`, `test_simple_prompt`,

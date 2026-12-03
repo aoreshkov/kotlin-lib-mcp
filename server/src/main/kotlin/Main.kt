@@ -66,9 +66,10 @@ internal fun serve(options: CliOptions, context: CommandContext): Int {
 
 private suspend fun runTransport(options: CliOptions, handle: McpServerHandle) {
     when (options.transport) {
-        TransportKind.STDIO -> runStdioServer(handle.server, handle.taskStore)
+        TransportKind.STDIO -> runStdioServer(handle.server, handle.bridge, handle.taskStore)
         TransportKind.HTTP -> runHttpServer(
             server = handle.server,
+            bridge = handle.bridge,
             port = options.port,
             host = options.host,
             allowedHosts = options.allowedHosts,
