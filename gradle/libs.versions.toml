@@ -14,7 +14,7 @@ mcpKotlinSdk = "0.16.0"
 # kt-mcpx minor is built against exactly one SDK minor (0.3 ↔ 0.16): bump the two together, kt-mcpx first.
 ktMcpx = "0.3.0"
 ktor = "3.6.2"
-compose = "1.12.2"             # aligned to Kotlin 2.4.x
+compose = "1.13.0"             # aligned to Kotlin 2.4.x
 kotlinxCoroutines = "1.11.0"
 kotlinxSerialization = "1.13.0"
 kermit = "2.2.0"
