@@ -95,6 +95,12 @@ opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testi
 cliKit = { module = "app.oreshkov.clikit:cli-kit", version.ref = "cliKit" }
 cliKit-testing = { module = "app.oreshkov.clikit:cli-kit-testing", version.ref = "cliKit" }
 
+# Compose Desktop (the dashboard). These artifacts carry the native Skiko binaries for every desktop
+# OS; packaging drops the ones the target does not need, so no per-OS artifact is declared.
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
+compose-material = { module = "org.jetbrains.compose.material:material", version.ref = "compose" }
+
 # Kotlinx
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinxCoroutines" }
