@@ -162,6 +162,24 @@ public final class KotlinLibMcpLauncherTest {
             String message = KotlinLibMcpLauncher.releaseLookupFailure("0.9.0", new ConnectException("refused")).getMessage();
             return message.startsWith("Could not reach GitHub") && message.contains("KOTLIN_LIB_MCP_SERVER_HOME");
         });
+        check("a rate limit points at GH_TOKEN; other failures do not", () ->
+                KotlinLibMcpLauncher.gitHubTrouble("x", status(429, Map.of(), "")).contains("GH_TOKEN")
+                        && !KotlinLibMcpLauncher.gitHubTrouble("x", status(500, Map.of(), "")).contains("GH_TOKEN"));
+
+        // --- GitHub token: read like the GitHub CLI, dropped when GitHub will not take it -------
+        check("GH_TOKEN wins over GITHUB_TOKEN, trimmed", () ->
+                "a".equals(KotlinLibMcpLauncher.gitHubToken(Map.of("GH_TOKEN", " a\n", "GITHUB_TOKEN", "b")::get)));
+        check("GITHUB_TOKEN is used when GH_TOKEN is blank", () ->
+                "b".equals(KotlinLibMcpLauncher.gitHubToken(Map.of("GH_TOKEN", " ", "GITHUB_TOKEN", "b")::get)));
+        check("no token when neither is set", () -> KotlinLibMcpLauncher.gitHubToken(Map.<String, String>of()::get) == null);
+        check("a refused token or a redirect retries without the token", () ->
+                KotlinLibMcpLauncher.retryWithoutToken(status(401, Map.of(), ""))
+                        && KotlinLibMcpLauncher.retryWithoutToken(status(301, Map.of(), ""))
+                        && KotlinLibMcpLauncher.retryWithoutToken(status(307, Map.of(), "")));
+        check("a rate limit, a missing release or a server error does not retry without the token", () ->
+                !KotlinLibMcpLauncher.retryWithoutToken(status(403, Map.of("x-ratelimit-remaining", "0"), ""))
+                        && !KotlinLibMcpLauncher.retryWithoutToken(status(404, Map.of(), ""))
+                        && !KotlinLibMcpLauncher.retryWithoutToken(status(500, Map.of(), "")));
 
         // --- main: a wrong KOTLIN_LIB_MCP_SERVER_HOME is a one-line reason and exit 2 -------------
         Path noLib = Files.createDirectories(tmp.resolve("home-no-lib"));
