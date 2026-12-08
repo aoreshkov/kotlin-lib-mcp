@@ -51,6 +51,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -319,9 +320,11 @@ public final class KotlinLibMcpLauncher {
         warn("installing kotlin-lib-mcp server " + version + " into " + dist);
 
         String want = publishedDigest(version, archive);
+        // Never authenticated: the download is not rate-limited the way the API is, and it
+        // redirects to a CDN that has no business seeing a token.
         byte[] zip = get(URI.create(
                 "https://github.com/" + REPO + "/releases/download/v" + version + "/" + archive),
-                "application/octet-stream");
+                HttpClient.Redirect.NORMAL, "application/octet-stream");
         verifyChecksum(zip, want, archive);
 
         // Same filesystem as dist (both under the plugin's data directory), so the move below can
@@ -473,18 +476,68 @@ public final class KotlinLibMcpLauncher {
     // Helpers
     // ---------------------------------------------------------------------------------------
 
-    /** {@code path} under this repository in the GitHub REST API, as text. */
+    /**
+     * {@code path} under this repository in the GitHub REST API, as text. With a token in
+     * {@link #gitHubToken the environment} the request is authenticated, which lifts GitHub's limit
+     * from 60 requests an hour per IP address to 5,000 per token; if GitHub will not take it that
+     * way, the request is made again without one, exactly as it is when no token is set.
+     */
     private static String api(String path) throws IOException, InterruptedException {
-        byte[] body = get(URI.create("https://api.github.com/repos/" + REPO + "/" + path),
-                "application/vnd.github+json",
-                // Pinned, as GitHub asks: an unversioned request gets 2022-11-28, whose support ends
-                // in 2028, and this file outlives the plugin release that ships it.
-                "X-GitHub-Api-Version", GITHUB_API_VERSION);
-        return new String(body, StandardCharsets.UTF_8);
+        URI uri = URI.create("https://api.github.com/repos/" + REPO + "/" + path);
+        String token = tokenRefused ? null : gitHubToken(System::getenv);
+        if (token != null) {
+            try {
+                // A token is never carried across a redirect: whatever host that names, it is not
+                // one this request was sent to.
+                return apiGet(uri, HttpClient.Redirect.NEVER, "Authorization", "Bearer " + token);
+            } catch (HttpStatusException e) {
+                if (!retryWithoutToken(e)) throw e;
+                if (e.status == 401) {
+                    tokenRefused = true; // said once, and not sent again this run
+                    warn("GitHub refused the token in GH_TOKEN or GITHUB_TOKEN; continuing without it");
+                }
+            }
+        }
+        return apiGet(uri, HttpClient.Redirect.NORMAL);
     }
 
-    /** Fetches {@code uri}, following redirects. Anything but a 200 is an {@link HttpStatusException}. */
-    private static byte[] get(URI uri, String accept, String... headers)
+    /** Set once GitHub has refused the token, so the next API request goes without it. */
+    private static boolean tokenRefused;
+
+    private static String apiGet(URI uri, HttpClient.Redirect redirects, String... headers)
+            throws IOException, InterruptedException {
+        String[] all = new String[headers.length + 2];
+        // Pinned, as GitHub asks: an unversioned request gets 2022-11-28, whose support ends in
+        // 2028, and this file outlives the plugin release that ships it.
+        all[0] = "X-GitHub-Api-Version";
+        all[1] = GITHUB_API_VERSION;
+        System.arraycopy(headers, 0, all, 2, headers.length);
+        return new String(get(uri, redirects, "application/vnd.github+json", all), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * The GitHub token to send, read the way the GitHub CLI reads it: {@code GH_TOKEN}, then
+     * {@code GITHUB_TOKEN}, which is also what a GitHub Actions job exports. Null when neither is set.
+     */
+    static String gitHubToken(UnaryOperator<String> env) {
+        for (String name : List.of("GH_TOKEN", "GITHUB_TOKEN")) {
+            String value = env.apply(name);
+            if (value != null && !value.isBlank()) return value.trim();
+        }
+        return null;
+    }
+
+    /**
+     * Whether an authenticated request that failed this way is worth making again without the
+     * token: GitHub refused the token (expired, revoked, meant for another host), or it answered
+     * with a redirect, which an authenticated request does not follow.
+     */
+    static boolean retryWithoutToken(HttpStatusException e) {
+        return e.status == 401 || (e.status >= 300 && e.status < 400);
+    }
+
+    /** Fetches {@code uri}. Anything but a 200 is an {@link HttpStatusException}. */
+    private static byte[] get(URI uri, HttpClient.Redirect redirects, String accept, String... headers)
             throws IOException, InterruptedException {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri)
                 .header("User-Agent", USER_AGENT)
@@ -494,7 +547,7 @@ public final class KotlinLibMcpLauncher {
         // Closed rather than left to the collector: its selector thread would otherwise live on in
         // the server this JVM is about to become.
         try (HttpClient client = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NORMAL) // release downloads redirect to a CDN
+                .followRedirects(redirects)
                 .connectTimeout(HTTP_TIMEOUT)
                 .build()) {
             HttpResponse<byte[]> response =
@@ -572,7 +625,7 @@ public final class KotlinLibMcpLauncher {
         if (e instanceof HttpStatusException http && http.rateLimited) {
             why = "GitHub rate-limited the request to " + what
                     + (http.retryAt == null ? "" : " until " + RETRY_AT.format(http.retryAt))
-                    + ". Try again after that";
+                    + ". Try again after that, set GH_TOKEN to a GitHub token for a higher limit";
         } else if (e instanceof HttpStatusException http) {
             why = "GitHub answered HTTP " + http.status + " to the request to " + what + ". Try again later";
         } else {

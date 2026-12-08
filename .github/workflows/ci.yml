@@ -224,7 +224,10 @@ jobs:
 
       # The download path, against the newest published release: resolve `latest`, fetch the zip,
       # verify it against GitHub's asset digest, unpack, load. `--help` keeps it to a class load.
+      # The job's token keeps the release lookup off the shared runner IP's unauthenticated limit.
       - name: Launcher installs the latest release and starts it
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mapfile -t args < <(jq -r '.mcpServers["kotlin-lib"].args[]' plugin/.mcp.json \
             | sed 's|${CLAUDE_PLUGIN_ROOT}|plugin|')

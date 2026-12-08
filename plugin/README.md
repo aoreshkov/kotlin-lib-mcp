@@ -76,6 +76,7 @@ verifiable with `gh attestation verify <zip> --repo aoreshkov/kotlin-lib-mcp`.
 |---|---|
 | `KOTLIN_LIB_MCP_SERVER_HOME` | Path to an existing server distribution (a `gradlew :server:installDist` tree or an unpacked release zip). Nothing is downloaded. |
 | `KOTLIN_LIB_MCP_SERVER_VERSION` | Same as the `server_version` option; the plugin sets it from your configuration. |
+| `GH_TOKEN` or `GITHUB_TOKEN` | A GitHub token for the launcher's release lookups, read in that order as the GitHub CLI reads them. GitHub allows 60 unauthenticated API requests an hour per IP address, which a shared office or VPN address can use up; a token raises that to 5,000. Any token works, with no scopes. It is sent only to `api.github.com`, never with the download or across a redirect, and a token GitHub refuses is dropped with a warning. |
 
 To wipe the downloaded distributions, delete the plugin's data directory
 (`~/.claude/plugins/data/kotlin-lib-kotlin-lib-mcp/`); the next session downloads again. The
