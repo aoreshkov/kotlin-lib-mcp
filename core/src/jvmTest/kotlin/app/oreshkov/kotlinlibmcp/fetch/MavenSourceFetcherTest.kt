@@ -279,27 +279,63 @@ class MavenSourceFetcherTest {
         assertTrue(produced.get() < READ_AHEAD_ALLOWANCE, "read ${produced.get()} bytes of a capped body")
     }
 
+    // GHSA-vfcp-jw7x-vvvw. The names past the first two are the reporter's (@sleicht): Windows drive
+    // forms, nested paths, and names that are blank or only dots.
     @Test
-    fun refusesModuleFileNamesThatLeaveTheJarsDirectory() = runTest {
+    fun refusesModuleFileNamesThatAreNotPlainFileNames() = runTest {
         val root = createTempDirectory("klm-escape-test").also(tempDirs::add)
         val cacheDir = root.resolve("cache").createDirectories()
         val names = listOf(
             // jars/ sits six levels below root: jars → 1.0.0 → demo-lib → example → com → cache → root.
             "../../../../../../escape.jar",
             root.resolve("absolute-escape.jar").toString(),
+            "C:\\escape.jar",
+            "C:escape.jar",
+            "nested/escape.jar",
+            "nested\\escape.jar",
+            "",
+            " ",
+            ".",
+            "..",
         )
         for (name in names) {
             val engine = mockRepoEngine(
                 mapOf(
-                    "${repo}com/example/demo-lib/1.0.0/demo-lib-1.0.0.module" to moduleNamingFile(name).toByteArray(),
+                    rootModuleUrl to moduleNamingFile(name).toByteArray(),
                     "${repo}com/example/demo-lib/1.0.0/escape.jar" to commonJar,
                 ),
             )
             fetcher(engine, cacheDir).use { fetcher ->
-                assertFailsWith<UnsafeArtifactNameException>(name) { fetcher.fetch(coordinate, listOf(repo)) }
+                assertFailsWith<UnsafeArtifactNameException>("'$name'") { fetcher.fetch(coordinate, listOf(repo)) }
             }
-            assertEquals(emptyList(), root.walk().filter { it.isRegularFile() }.toList(), "written for $name")
+            assertEquals(emptyList(), root.walk().filter { it.isRegularFile() }.toList(), "written for '$name'")
+            assertEquals(listOf(rootModuleUrl), engine.requestHistory.map { it.url.toString() }, "requested for '$name'")
         }
+    }
+
+    // GHSA-vfcp-jw7x-vvvw, reported by @sleicht: a companion module reached through `available-at`
+    // is publisher input too, and its file names are held to the same rule.
+    @Test
+    fun refusesAnUnsafeFileNameFromACompanionModule() = runTest {
+        val root = createTempDirectory("klm-escape-test").also(tempDirs::add)
+        val cacheDir = root.resolve("cache").createDirectories()
+        val outside = root.resolve("outside.jar")
+        val companion = """{ "formatVersion": "1.1", "variants": [ ${
+            sourcesVariant("jvm", """"files": [ { "name": ${JsonPrimitive(outside.toString())}, "url": "escape.jar" } ]""")
+        } ] }"""
+        val engine = mockRepoEngine(
+            mapOf(
+                rootModuleUrl to fixture("root.module").toByteArray(),
+                commonJarUrl to commonJar,
+                jvmModuleUrl to companion.toByteArray(),
+                "${repo}com/example/demo-lib-jvm/1.0.0/escape.jar" to jvmJar,
+            ),
+        )
+        fetcher(engine, cacheDir).use { fetcher ->
+            assertFailsWith<UnsafeArtifactNameException> { fetcher.fetch(coordinate, listOf(repo)) }
+        }
+        assertFalse(outside.exists(), "the companion's jar was written outside the cache")
+        assertTrue(engine.requestHistory.none { it.url.toString().endsWith("/escape.jar") }, "the jar was requested")
     }
 
     @Test
