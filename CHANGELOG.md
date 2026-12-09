@@ -220,7 +220,10 @@ on the wire. **Upgrading:** one combination of options is now refused: `--forwar
 with `--transport http` (see *Changed*). Everyone else needs to do nothing.
 
 ### Security
-- **Hardened jar file-name handling** when saving downloaded sources jars into the cache.
+- **Hardened jar file-name handling** when saving downloaded sources jars into the cache. Before
+  0.9.2, a file name in a library's `.module` metadata could write a file anywhere the server could
+  write: [GHSA-vfcp-jw7x-vvvw](https://github.com/aoreshkov/kotlin-lib-mcp/security/advisories/GHSA-vfcp-jw7x-vvvw)
+  (high), reported by [@sleicht](https://github.com/sleicht).
 - **Response bodies are capped while they stream.** The 200 MB jar cap is now enforced as bytes
   arrive rather than after the body was already in memory, and `.module`, `.pom` and
   `maven-metadata.xml` bodies get a cap of their own (10 MB) where they had none.
