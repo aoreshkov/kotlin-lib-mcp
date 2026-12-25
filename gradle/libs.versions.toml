@@ -13,7 +13,7 @@ mcpKotlinSdk = "0.16.0"
 # Serves MCP 2026-07-28 beside the SDK's legacy revisions (see McpServerFactory.modernBridge). Each
 # kt-mcpx minor is built against exactly one SDK minor (0.3 ↔ 0.16): bump the two together, kt-mcpx first.
 ktMcpx = "0.3.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 compose = "1.13.0"             # aligned to Kotlin 2.4.x
 kotlinxCoroutines = "1.11.0"
 kotlinxSerialization = "1.13.0"
@@ -22,8 +22,8 @@ caffeine = "2.9.3"             # runtime dep of the Analysis API `-for-ide` jars
 intellijCoroutines = "1.11.0-intellij-1"  # JetBrains coroutines fork the bundled IJ core expects (KT-81457)
 slf4j = "2.0.20"
 kotlinLogging = "8.0.7"        # matches the MCP SDK's transitive facade; needed to silence its stdout banner
-logback = "1.6.8"
-opentelemetry = "1.69.0"       # BOM governs every io.opentelemetry artifact below
+logback = "1.6.10"
+opentelemetry = "1.69.1"       # BOM governs every io.opentelemetry artifact below
 cliKit = "0.5.0"               # pre-1.0: a minor may break; read its CHANGELOG before bumping
 
 [libraries]
